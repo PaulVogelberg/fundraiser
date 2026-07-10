@@ -2,94 +2,289 @@ import streamlit as st
 import folium
 from streamlit_folium import st_folium
 import numpy as np
+import xml.etree.ElementTree as ET
+import os
 import datetime
+import requests
+from math import radians, sin, cos, sqrt, atan2
 
 # -----------------------------------------------------------------------------
 # 1. CONFIGURATION & CONFIG CONSTANTS
 # -----------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Apen to Syria: Humanitarian Ride Dashboard",
+    page_title="Augustfehn to Syria: Humanitarian Ride Dashboard",
     page_icon="🚴",
     layout="wide"
 )
 
-TOTAL_GOAL_KM = 3300
-START_DATE = datetime.date(2026, 8, 1)  # Adjust to your actual starting date
-TOTAL_WEEKS = 10
-END_DATE = START_DATE + datetime.timedelta(weeks=TOTAL_WEEKS)
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background: radial-gradient(circle at top, #172131 0%, #111827 50%, #0c1320 100%);
+        color: #e5eef8;
+    }
 
-# Approximate geographical route waypoints to plot the line and track progress
-# (City Name, Latitude, Longitude, Cumulative Distance Mark in KM)
-WAYPOINTS = [
-    ("Apen, Germany", 53.2205, 7.7811, 0),
-    ("Prague, Czechia", 50.0755, 14.4378, 650),
-    ("Budapest, Hungary", 47.4979, 19.0402, 1180),
-    ("Belgrade, Serbia", 44.7866, 20.4489, 1560),
-    ("Sofia, Bulgaria", 42.6977, 23.3219, 1950),
-    ("Istanbul, Turkey", 41.0082, 28.9784, 2500),
-    ("Gaziantep, Turkey (Syrian Border Hub)", 37.0662, 37.3833, 3300)
-]
+    [data-testid="stHeader"] {
+        background: rgba(11, 18, 32, 0.86);
+        backdrop-filter: blur(10px);
+    }
+
+    .block-container {
+        padding-top: 1.25rem;
+        padding-bottom: 2rem;
+        max-width: 1280px;
+    }
+
+    h1, h2, h3, h4 {
+        letter-spacing: -0.02em;
+        color: #f3f7fb;
+    }
+
+    div[data-testid="stMetric"] {
+        background: rgba(17, 24, 39, 0.82);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        border-radius: 18px;
+        padding: 0.85rem 1rem;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.20);
+        color: #f3f7fb;
+    }
+
+    iframe {
+        border-radius: 20px;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        box-shadow: 0 22px 50px rgba(0, 0, 0, 0.36);
+        overflow: hidden;
+    }
+
+    .stMarkdown, .stMarkdown p, .stMarkdown li {
+        color: #d7e2f0;
+    }
+
+    .hero-panel {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 22px;
+        padding: 1.1rem 1.25rem;
+        box-shadow: 0 20px 42px rgba(0, 0, 0, 0.22);
+        margin: 0.5rem 0 1rem;
+    }
+
+    .hero-panel p {
+        margin-bottom: 0;
+        color: #d7e2f0;
+    }
+
+    .section-label {
+        color: #93c5fd;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        font-size: 0.72rem;
+        margin-bottom: 0.35rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+TOTAL_GOAL_KM = 3392
+START_DATE = datetime.date(2026, 7, 10)  # Campaign launch date
+END_DATE = datetime.date(2026, 10, 2)  # Campaign end date
+TOTAL_WEEKS = int((END_DATE - START_DATE).days / 7)
+KML_FILE = "route.kml"
+
+
+def get_config_value(key):
+    """Reads a config value from Streamlit secrets first, then environment variables."""
+    try:
+        value = st.secrets[key]
+        return str(value).strip() if value is not None else None
+    except Exception:
+        value = os.getenv(key)
+        return value.strip() if value else None
+
+
+def haversine(lon1, lat1, lon2, lat2):
+    """Calculates the great-circle distance between two points in kilometers"""
+    R = 6371.0
+    dlon = radians(lon2 - lon1)
+    dlat = radians(lat2 - lat1)
+    a = sin(dlat / 2)**2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon / 2)**2
+    c = 2 * atan2(sqrt(a), sqrt(1 - a))
+    return R * c
+
+@st.cache_data
+def load_exact_kml_route(filepath):
+    """Parses native KML coordinate strings and computes cumulative distance metrics"""
+    if not os.path.exists(filepath):
+        return None, None, 3300.0  # Fallback target distance if file isn't uploaded yet
+        
+    tree = ET.parse(filepath)
+    root = tree.getroot()
+    
+    raw_points = []
+    
+    # KML files package coordinates as a giant space-separated string block
+    for elem in root.iter():
+        if elem.tag.endswith('coordinates'):
+            if elem.text:
+                # Split the text block by whitespace to isolate each coordinate chunk
+                coord_chunks = elem.text.strip().split()
+                for chunk in coord_chunks:
+                    # KML formatting standard: longitude,latitude,altitude
+                    parts = chunk.split(',')
+                    if len(parts) >= 2:
+                        try:
+                            lon = float(parts[0])
+                            lat = float(parts[1])
+                            # Folium requires [latitude, longitude] structure orientation
+                            raw_points.append([lat, lon])
+                        except ValueError:
+                            continue
+                break # Stop processing once the main track vector block is collected
+                
+    if not raw_points:
+        return None, None, 3300.0
+
+    formatted_coords = [raw_points[0]]
+    cumulative_distances = [0.0]
+    total_dist = 0.0
+    
+    # Trace through coordinates array to measure true road distance footprint
+    for i in range(1, len(raw_points)):
+        p1 = raw_points[i-1]
+        p2 = raw_points[i]
+        
+        # Calculate precise segment gap: haversine(lon1, lat1, lon2, lat2)
+        segment_kmeters = haversine(p1[1], p1[0], p2[1], p2[0])
+        total_dist += segment_kmeters
+        
+        cumulative_distances.append(total_dist)
+        formatted_coords.append(p2)
+        
+    return formatted_coords, cumulative_distances, round(total_dist, 1)
+
+# Load the lightweight track metrics
+ROUTE_COORDS, DISTANCE_ARRAY, TOTAL_GOAL_KM = load_exact_kml_route(KML_FILE)
+
+
+
+
 
 # -----------------------------------------------------------------------------
 # 2. HELPER FUNCTIONS
 # -----------------------------------------------------------------------------
 def get_current_coordinates(current_km):
     """
-    Interpolates your exact current coordinates along the route 
+    Interpolates your exact current coordinates along the KML route
     based on your accumulated odometer.
     """
-    if current_km <= 0:
-        return [WAYPOINTS[0][1], WAYPOINTS[0][2]], WAYPOINTS[0][0]
-    if current_km >= TOTAL_GOAL_KM:
-        return [WAYPOINTS[-1][1], WAYPOINTS[-1][2]], WAYPOINTS[-1][0]
-    
-    # Find which segment the current mileage falls into
-    for i in range(len(WAYPOINTS) - 1):
-        start_wp = WAYPOINTS[i]
-        end_wp = WAYPOINTS[i+1]
-        
-        if start_wp[3] <= current_km <= end_wp[3]:
-            # Calculate interpolation fraction
-            segment_dist = end_wp[3] - start_wp[3]
-            progress_in_segment = current_km - start_wp[3]
-            fraction = progress_in_segment / segment_dist
-            
-            # Linear interpolation between coordinates
-            lat = start_wp[1] + (end_wp[1] - start_wp[1]) * fraction
-            lon = start_wp[2] + (end_wp[2] - start_wp[2]) * fraction
-            
-            current_location_name = f"Between {start_wp[0].split(',')[0]} and {end_wp[0].split(',')[0]}"
-            return [lat, lon], current_location_name
+    if ROUTE_COORDS and DISTANCE_ARRAY:
+        if current_km <= 0:
+            return ROUTE_COORDS[0], "Start of the KML route"
+        if current_km >= TOTAL_GOAL_KM:
+            return ROUTE_COORDS[-1], "Destination of the KML route"
 
+        for i in range(1, len(DISTANCE_ARRAY)):
+            start_distance = DISTANCE_ARRAY[i - 1]
+            end_distance = DISTANCE_ARRAY[i]
+            if start_distance <= current_km <= end_distance:
+                segment_dist = end_distance - start_distance
+                progress_in_segment = current_km - start_distance
+                fraction = progress_in_segment / segment_dist if segment_dist else 0
+
+                start_coord = ROUTE_COORDS[i - 1]
+                end_coord = ROUTE_COORDS[i]
+                lat = start_coord[0] + (end_coord[0] - start_coord[0]) * fraction
+                lon = start_coord[1] + (end_coord[1] - start_coord[1]) * fraction
+
+                current_location_name = f"Along the KML route near segment {i}"
+                return [lat, lon], current_location_name
+
+        return ROUTE_COORDS[-1], "Destination of the KML route"
+
+    return [46.0, 22.0], "Route file not loaded"
+
+
+@st.cache_data(ttl=900)
 def fetch_strava_distance():
-    """
-    Placeholder function for Strava API Integration.
-    To make this live: Implement OAuth2 token exchange and fetch sum of 
-    'distance' attributes from your activities filtered by date.
-    """
-    # Example hardcoded value when API is not fully configured
-    return 330.0 
+    """Fetches the total ride distance from Strava activities since the campaign start date."""
+    client_id = get_config_value("STRAVA_CLIENT_ID")
+    client_secret = get_config_value("STRAVA_CLIENT_SECRET")
+    refresh_token = get_config_value("STRAVA_REFRESH_TOKEN")
+
+    if not client_id or not client_secret or not refresh_token:
+        return 0.0
+
+    token_url = "https://www.strava.com/oauth/token"
+    token_payload = {
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "refresh_token": refresh_token,
+        "grant_type": "refresh_token",
+    }
+
+    token_response = requests.post(token_url, data=token_payload, timeout=15)
+    token_response.raise_for_status()
+    token_data = token_response.json()
+    access_token = token_data.get("access_token")
+    if not access_token:
+        return 0.0
+
+    start_timestamp = int(
+        datetime.datetime(
+            START_DATE.year,
+            START_DATE.month,
+            START_DATE.day,
+            tzinfo=datetime.timezone.utc,
+        ).timestamp()
+    )
+
+    activities_url = "https://www.strava.com/api/v3/athlete/activities"
+    headers = {"Authorization": f"Bearer {access_token}"}
+
+    total_meters = 0.0
+    page = 1
+    while True:
+        params = {
+            "after": start_timestamp,
+            "page": page,
+            "per_page": 200,
+        }
+        response = requests.get(activities_url, headers=headers, params=params, timeout=15)
+        response.raise_for_status()
+        activities = response.json()
+
+        if not isinstance(activities, list) or not activities:
+            break
+
+        for activity in activities:
+            if isinstance(activity, dict) and activity.get("type") == "Ride":
+                total_meters += float(activity.get("distance", 0.0))
+
+        if len(activities) < 200:
+            break
+
+        page += 1
+
+    return round(total_meters / 1000.0, 1)
 
 # -----------------------------------------------------------------------------
-# 3. SIDEBAR / DATA SOURCE SELECTOR
+# 3. DEPLOYMENT STATUS
 # -----------------------------------------------------------------------------
-st.sidebar.header("🚴 Campaign Control Panel")
-data_source = st.sidebar.radio(
-    "Select Odometer Data Source:",
-    ("Manual Entry / Demo Simulation", "Live Strava Integration (Placeholder)")
+
+if ROUTE_COORDS is None:
+    st.warning(
+        f"'{KML_FILE}' was not found, so the map will show a placeholder center until the route file is added."
+    )
+
+# Public deployment view: live distance is pulled from Strava when secrets are configured.
+strava_configured = all(
+    get_config_value(key)
+    for key in ("STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET", "STRAVA_REFRESH_TOKEN")
 )
 
-if data_source == "Manual Entry / Demo Simulation":
-    current_distance = st.sidebar.slider(
-        "Simulate Total Cycled Distance (KM):", 
-        min_value=0, 
-        max_value=TOTAL_GOAL_KM, 
-        value=330,
-        step=10
-    )
-else:
-    current_distance = fetch_strava_distance()
-    st.sidebar.info("Connected to Strava API framework. Currently pulling data.")
+current_distance = min(fetch_strava_distance(), TOTAL_GOAL_KM)
 
 # Time Tracking Logic
 today = datetime.date.today()
@@ -105,6 +300,19 @@ st.markdown("""
 Welcome to my fundraising campaign dashboard! Every week I am cycling a **66 km round-trip commute** from Augustfehn to Wecheloy to raise critical humanitarian relief funds. 
 My goal is to match the exact **3,300 km overland gateway route** to the Turkish-Syrian border.
 """)
+
+st.markdown(
+    """
+    <div class="hero-panel">
+        <div class="section-label">Deployment Ready</div>
+        <p>This public view is read-only. The route is driven by <code>route.kml</code> when available, and live distance is pulled from Strava using Streamlit secrets or environment variables.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if not strava_configured:
+    st.info("Add STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, and STRAVA_REFRESH_TOKEN to Streamlit secrets or environment variables to enable live progress.")
 
 st.write("---")
 
@@ -133,53 +341,73 @@ st.subheader(f"📍 Virtual Tracker: You are currently **{current_loc_text}**")
 # 5. FOLIUM MAP GENERATION
 # -----------------------------------------------------------------------------
 # Initialize Map centered roughly over the Balkans/Eastern Europe
-m = folium.Map(location=[46.0, 22.0], zoom_start=4, control_scale=True)
+m = folium.Map(
+    location=[46.0, 22.0],
+    zoom_start=4,
+    control_scale=False,
+    tiles=None,
+    prefer_canvas=True,
+)
 
-# Plot full journey baseline line string
-route_line_coords = [[wp[1], wp[2]] for wp in WAYPOINTS]
-folium.PolyLine(
-    route_line_coords, 
-    color="grey", 
-    weight=3, 
-    opacity=0.6, 
-    dash_array="5, 10",
-    tooltip="Total Intended Campaign Route"
+folium.TileLayer(
+    tiles="CartoDB positron",
+    name="Clean Canvas",
+    control=False,
+    opacity=1,
 ).add_to(m)
 
+# Plot full journey baseline line string
+route_line_coords = ROUTE_COORDS or []
+if route_line_coords:
+    folium.PolyLine(
+        route_line_coords,
+        color="#475569",
+        weight=4,
+        opacity=0.55,
+        dash_array="6, 10",
+        tooltip="Total Intended Campaign Route",
+    ).add_to(m)
+
 # Highlight covered path in solid blue
-covered_waypoints = [wp for wp in WAYPOINTS if wp[3] <= current_distance]
-covered_coords = [[wp[1], wp[2]] for wp in covered_waypoints]
+if ROUTE_COORDS and DISTANCE_ARRAY:
+    covered_coords = [coord for coord, distance in zip(ROUTE_COORDS, DISTANCE_ARRAY) if distance <= current_distance]
+else:
+    covered_coords = []
+
 # Append the exact real-time moving pin coordinate to complete the line cleanly
 covered_coords.append(current_coords)
 
 if len(covered_coords) > 1:
     folium.PolyLine(
         covered_coords, 
-        color="#1f77b4", 
+        color="#0f766e", 
         weight=5, 
-        opacity=0.9,
+        opacity=0.88,
         tooltip="Completed Virtual Footprint"
     ).add_to(m)
 
-# Drop marker points on permanent geographic milestone hubs
-for wp in WAYPOINTS:
-    if wp[3] == 0:
-        icon_color = "green"
-        popup_txt = "START: Apen, Germany"
-    elif wp[3] == TOTAL_GOAL_KM:
-        icon_color = "red"
-        popup_txt = "DESTINATION: Syrian Border Hub"
-    else:
-        icon_color = "blue"
-        popup_txt = f"Milestone Node: {wp[0]} ({wp[3]} KM Mark)"
-        
+# Start and finish markers derived from the route file only
+if ROUTE_COORDS:
     folium.CircleMarker(
-        location=[wp[1], wp[2]],
-        radius=5,
-        color=icon_color,
+        location=ROUTE_COORDS[0],
+        radius=4,
+        color="#16a34a",
         fill=True,
-        fill_color=icon_color,
-        popup=popup_txt
+        fill_color="#16a34a",
+        fill_opacity=0.95,
+        weight=2,
+        popup="Route Start",
+    ).add_to(m)
+
+    folium.CircleMarker(
+        location=ROUTE_COORDS[-1],
+        radius=4,
+        color="#dc2626",
+        fill=True,
+        fill_color="#dc2626",
+        fill_opacity=0.95,
+        weight=2,
+        popup="Route End",
     ).add_to(m)
 
 # Add custom animated pulse icon or distinguished pinpoint for current active position
@@ -187,11 +415,11 @@ folium.Marker(
     location=current_coords,
     popup=f"Current Status: {current_distance} KM reached.",
     tooltip="You are here!",
-    icon=folium.Icon(color="orange", icon="bicycle", prefix="fa")
+    icon=folium.Icon(color="green", icon="bicycle", prefix="fa")
 ).add_to(m)
 
 # Render map within the Streamlit UI window wrapper
-st_folium(m, width=1100, height=550, returned_objects=[])
+st_folium(m, width=1100, height=540, returned_objects=[], use_container_width=True)
 
 # -----------------------------------------------------------------------------
 # 6. FUNDRAISING INCENTIVES & INFO
@@ -202,7 +430,7 @@ col_info, col_donate = st.columns(2)
 with col_info:
     st.subheader("💡 Weekly Progress Log")
     st.markdown(f"""
-    * **Current Segment Objectives:** Moving from **{WAYPOINTS[0][0]}** toward the target zone.
+    * **Current Segment Objectives:** Advancing along the full route toward the target zone.
     * **Commute Frequency:** 5 days a week, 66 kilometers daily.
     * *Every kilometer logged translates directly into medical aid, clean water, and shelter distributed through our Christian NGO partners on the ground.*
     """)
