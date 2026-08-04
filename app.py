@@ -89,8 +89,7 @@ st.markdown(
 
 TOTAL_GOAL_KM = 3392
 START_DATE = datetime.date(2026, 7, 10)  # Campaign launch date
-END_DATE = datetime.date(2026, 10, 2)  # Campaign end date
-TOTAL_WEEKS = int((END_DATE - START_DATE).days / 7)
+DEADLINE_DATE = datetime.date(2026, 10, 7)  # Campaign deadline
 KML_FILE = "route.kml"
 
 
@@ -288,54 +287,41 @@ current_distance = min(fetch_strava_distance(), TOTAL_GOAL_KM)
 
 # Time Tracking Logic
 today = datetime.date.today()
-days_total = (END_DATE - START_DATE).days
+days_total = (DEADLINE_DATE - START_DATE).days
 days_passed = max(0, min((today - START_DATE).days, days_total))
-days_remaining = days_total - days_passed
+days_remaining = max(0, (DEADLINE_DATE - today).days)
 
 # -----------------------------------------------------------------------------
 # 4. MAIN DASHBOARD DISPLAY
 # -----------------------------------------------------------------------------
-st.title("🇪🇺 ➔ 🇸🇾 Apen to Syria: Humanitarian Commute")
-st.markdown("""
-Welcome to my fundraising campaign dashboard! Every week I am cycling a **66 km round-trip commute** from Augustfehn to Wecheloy to raise critical humanitarian relief funds. 
-My goal is to match the exact **3,300 km overland gateway route** to the Turkish-Syrian border.
-""")
+header_col, button_col = st.columns([4, 1])
 
-st.markdown(
-    """
-    <div class="hero-panel">
-        <div class="section-label">Deployment Ready</div>
-        <p>This public view is read-only. The route is driven by <code>route.kml</code> when available, and live distance is pulled from Strava using Streamlit secrets or environment variables.</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+with header_col:
+    st.title("Fundraiser for Gaza")
 
-if not strava_configured:
-    st.info("Add STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, and STRAVA_REFRESH_TOKEN to Streamlit secrets or environment variables to enable live progress.")
-
-st.write("---")
+with button_col:
+    st.link_button(
+        "Donate",
+        "https://www.givengain.com/project/paul-raising-funds-for-medair-127211",
+        use_container_width=True,
+        type="primary",
+    )
 
 # Metrics Grid Layout
 m1, m2, m3, m4 = st.columns(4)
 percent_complete = (current_distance / TOTAL_GOAL_KM) * 100
 
 with m1:
-    st.metric("Total Distance Completed", f"{current_distance:,} KM", f"Goal: {TOTAL_GOAL_KM:,} KM")
+    st.metric("Total Distance", f"{TOTAL_GOAL_KM:,} KM")
 with m2:
-    st.metric("Progress to Border", f"{percent_complete:.1f} %")
+    st.metric("Total Distance Completed", f"{current_distance:,} KM")
 with m3:
-    st.metric("Campaign Time Elapsed", f"{days_passed} Days", f"{TOTAL_WEEKS} Weeks Total")
+    st.metric("Progress", f"{percent_complete:.1f} %")
 with m4:
-    st.metric("Time Remaining", f"{days_remaining} Days")
-
-# Visual Progress Bar
-st.progress(min(percent_complete / 100.0, 1.0))
+    st.metric("Time Remaining", f"{days_remaining} Days", f"Deadline: 7 Oct 2026")
 
 # Get mapping info dynamically based on distance calculations
-current_coords, current_loc_text = get_current_coordinates(current_distance)
-
-st.subheader(f"📍 Virtual Tracker: You are currently **{current_loc_text}**")
+current_coords, _ = get_current_coordinates(current_distance)
 
 # -----------------------------------------------------------------------------
 # 5. FOLIUM MAP GENERATION
@@ -421,24 +407,18 @@ folium.Marker(
 # Render map within the Streamlit UI window wrapper
 st_folium(m, width=1100, height=540, returned_objects=[], use_container_width=True)
 
-# -----------------------------------------------------------------------------
-# 6. FUNDRAISING INCENTIVES & INFO
-# -----------------------------------------------------------------------------
-st.write("---")
-col_info, col_donate = st.columns(2)
+caption_col, button_col_bottom = st.columns([4, 1])
+with caption_col:
+    st.caption("The distance I have travelled is mapped onto the route from where I live to Gaza's border. To view my activities, visit my Strava page.")
+with button_col_bottom:
+    st.markdown(
+        "<div style='text-align: right; margin-top: 0.2rem;'>"
+        "<a href='https://www.strava.com/athletes/47335070' target='_blank'>"
+        "<button style='padding: 0.5rem 1rem; border-radius: 999px; border: none; background: #fc4c02; color: white; cursor: pointer;'>View Strava</button>"
+        "</a></div>",
+        unsafe_allow_html=True,
+    )
 
-with col_info:
-    st.subheader("💡 Weekly Progress Log")
-    st.markdown(f"""
-    * **Current Segment Objectives:** Advancing along the full route toward the target zone.
-    * **Commute Frequency:** 5 days a week, 66 kilometers daily.
-    * *Every kilometer logged translates directly into medical aid, clean water, and shelter distributed through our Christian NGO partners on the ground.*
-    """)
-
-with col_donate:
-    st.subheader("❤️ Support This Mission")
-    st.markdown("""
-    All donations go securely and directly to humanitarian aid deployments in the Middle East conflict zones.
-    """)
-    # Replace button link with your final live Betterplace.org URL framework
-    st.link_button("👉 Donate Directly on Betterplace.org", "https://www.betterplace.org/de/")
+# -----------------------------------------------------------------------------
+# 6. MAP DISPLAY ONLY
+# -----------------------------------------------------------------------------
