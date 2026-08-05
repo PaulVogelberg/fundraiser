@@ -12,7 +12,7 @@ from math import radians, sin, cos, sqrt, atan2
 # 1. CONFIGURATION & CONFIG CONSTANTS
 # -----------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Augustfehn to Syria: Humanitarian Ride Dashboard",
+    page_title="Fundraiser for Gaza - Paul Vogelberg",
     page_icon="🚴",
     layout="wide"
 )
@@ -297,7 +297,7 @@ days_remaining = max(0, (DEADLINE_DATE - today).days)
 header_col, button_col = st.columns([4, 1])
 
 with header_col:
-    st.title("Fundraiser for Gaza")
+    st.title("Fundraiser for Gaza - Paul Vogelberg")
 
 with button_col:
     st.link_button(
