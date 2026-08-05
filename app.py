@@ -12,7 +12,7 @@ from math import radians, sin, cos, sqrt, atan2
 # 1. CONFIGURATION & CONFIG CONSTANTS
 # -----------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Fundraiser for Gaza - Paul Vogelberg",
+    page_title="Fundraiser for Gaza",
     page_icon="🚴",
     layout="wide"
 )
@@ -32,8 +32,14 @@ st.markdown(
 
     .block-container {
         padding-top: 1.25rem;
-        padding-bottom: 2rem;
+        padding-bottom: 5rem;
         max-width: 1280px;
+    }
+
+    @media (max-width: 768px) {
+        .block-container {
+            padding-bottom: 6rem;
+        }
     }
 
     h1, h2, h3, h4 {
@@ -81,6 +87,60 @@ st.markdown(
         letter-spacing: 0.14em;
         font-size: 0.72rem;
         margin-bottom: 0.35rem;
+    }
+
+    .page-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.9rem 1.25rem;
+        flex-wrap: wrap;
+        margin: 0.2rem 0 1rem;
+    }
+
+    .page-header h1 {
+        margin: 0;
+    }
+
+    .cta-row {
+        display: flex;
+        gap: 0.7rem;
+        flex-wrap: wrap;
+        margin-left: auto;
+    }
+
+    .cta-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.62rem 1rem;
+        border-radius: 999px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        white-space: nowrap;
+    }
+
+    .cta-button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.16);
+    }
+
+    .cta-button.primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        color: white;
+    }
+
+    .cta-button.secondary {
+        background: #fc4c02;
+        color: white;
+    }
+
+    .bottom-action {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 0.9rem;
+        padding-bottom: 0.25rem;
     }
     </style>
     """,
@@ -294,18 +354,17 @@ days_remaining = max(0, (DEADLINE_DATE - today).days)
 # -----------------------------------------------------------------------------
 # 4. MAIN DASHBOARD DISPLAY
 # -----------------------------------------------------------------------------
-header_col, button_col = st.columns([4, 1])
-
-with header_col:
-    st.title("Fundraiser for Gaza - Paul Vogelberg")
-
-with button_col:
-    st.link_button(
-        "Donate",
-        "https://www.givengain.com/project/paul-raising-funds-for-medair-127211",
-        use_container_width=True,
-        type="primary",
-    )
+st.markdown(
+    """
+    <div class="page-header">
+        <h1>Fundraiser for Gaza</h1>
+        <div class="cta-row">
+            <a class="cta-button primary" href="https://www.givengain.com/project/paul-raising-funds-for-medair-127211" target="_blank" rel="noopener noreferrer">Donate</a>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # Metrics Grid Layout
 m1, m2, m3, m4 = st.columns(4)
@@ -407,17 +466,15 @@ folium.Marker(
 # Render map within the Streamlit UI window wrapper
 st_folium(m, width=1100, height=540, returned_objects=[], use_container_width=True)
 
-caption_col, button_col_bottom = st.columns([4, 1])
-with caption_col:
-    st.caption("The distance I have travelled is mapped onto the route from where I live to Gaza's border. To view my activities, visit my Strava page.")
-with button_col_bottom:
-    st.markdown(
-        "<div style='text-align: right; margin-top: 0.2rem;'>"
-        "<a href='https://www.strava.com/athletes/47335070' target='_blank'>"
-        "<button style='padding: 0.5rem 1rem; border-radius: 999px; border: none; background: #fc4c02; color: white; cursor: pointer;'>View Strava</button>"
-        "</a></div>",
-        unsafe_allow_html=True,
-    )
+st.caption("The distance I have travelled is mapped onto the route from where I live to Gaza's border. To view my activities, visit my Strava page.")
+st.markdown(
+    """
+    <div class="bottom-action">
+        <a class="cta-button secondary" href="https://www.strava.com/athletes/47335070" target="_blank" rel="noopener noreferrer">View Strava</a>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # -----------------------------------------------------------------------------
 # 6. MAP DISPLAY ONLY
