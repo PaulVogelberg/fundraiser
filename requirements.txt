@@ -3,3 +3,4 @@ folium
 streamlit-folium
 numpy
 requests
+starlette<0.39.0
