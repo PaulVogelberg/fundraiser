@@ -359,7 +359,7 @@ st.markdown(
     <div class="page-header">
         <h1>Fundraiser for Gaza</h1>
         <div class="cta-row">
-            <a class="cta-button primary" href="https://www.givengain.com/project/paul-raising-funds-for-medair-127211" target="_blank" rel="noopener noreferrer">Donate</a>
+            <a class="cta-button primary" href="https://www.givengain.com/project/paul-raising-funds-for-tearfund-ireland-127528" target="_blank" rel="noopener noreferrer">Donate</a>
         </div>
     </div>
     """,
