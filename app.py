@@ -48,12 +48,29 @@ st.markdown(
     }
 
     div[data-testid="stMetric"] {
-        background: rgba(17, 24, 39, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.14);
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(148, 163, 184, 0.22);
         border-radius: 18px;
-        padding: 0.85rem 1rem;
+        padding: 0.9rem 1rem;
         box-shadow: 0 14px 34px rgba(0, 0, 0, 0.20);
-        color: #f3f7fb;
+        color: #f8fbff;
+    }
+
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+        color: #ffffff !important;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        text-shadow: 0 1px 0 rgba(0,0,0,0.2);
+    }
+
+    div[data-testid="stMetric"] [data-testid="stMetricLabel"] {
+        color: #dfeaf8 !important;
+        font-weight: 600;
+    }
+
+    div[data-testid="stMetric"] [data-testid="stMetricDelta"] {
+        color: #dbeafe !important;
+        opacity: 1;
     }
 
     iframe {
